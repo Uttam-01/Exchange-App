@@ -1,0 +1,8 @@
+{
+	"InstallScripts" : 
+	[
+		"/home/uttam/Projects/week-30-orderbook-1/exchange-app/engine/build/cmake_install.cmake",
+		"/home/uttam/Projects/week-30-orderbook-1/exchange-app/engine/build/src/cmake_install.cmake"
+	],
+	"Parallel" : false
+}
