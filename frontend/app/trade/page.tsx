@@ -10,7 +10,39 @@ export default function Trade() {
     const [price, setPrice] = useState("");
     const [quantity, setQuantity] = useState("");
     const [side, setSide] = useState<"BUY" | "SELL">("BUY");
+    const [userId, setUserId] = useState<number | null>(null);
+
+    // Helper to decode JWT
+    const parseJwt = (token: string) => {
+        try {
+            const base64Url = token.split('.')[1];
+            const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+            const jsonPayload = decodeURIComponent(window.atob(base64).split('').map(function (c) {
+                return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+            }).join(''));
+            return JSON.parse(jsonPayload);
+        } catch (e) {
+            return null;
+        }
+    };
+
     const [logs, setLogs] = useState<string[]>([]);
+
+    const [balance, setBalance] = useState<number>(0);
+    const [portfolio, setPortfolio] = useState<Record<string, number>>({});
+    const [marketPrice, setMarketPrice] = useState<number | null>(null);
+
+    const fetchBalance = async (t: string, uid: number) => {
+        try {
+            const res = await api.get(`/order/${uid}/balance`, t);
+            if (res) {
+                setBalance(res.balance);
+                setPortfolio(res.portfolio);
+            }
+        } catch (err) {
+            console.error("Failed to fetch balance", err);
+        }
+    };
 
     useEffect(() => {
         const t = localStorage.getItem("token");
@@ -18,17 +50,53 @@ export default function Trade() {
             router.push("/auth/login");
         } else {
             setToken(t);
+            const decoded = parseJwt(t);
+            const uid = decoded ? decoded.userId : null;
+
+            if (uid) {
+                setUserId(uid);
+                fetchBalance(t, uid);
+
+                // WebSocket Connection
+                const ws = new WebSocket("ws://localhost:3001");
+
+                ws.onopen = () => {
+                    setLogs(prev => ["Connected to Market Data", ...prev]);
+                    // Send Identity
+                    ws.send(JSON.stringify({ type: 'IDENTIFY', userId: uid }));
+                };
+
+                ws.onmessage = (event) => {
+                    try {
+                        const data = JSON.parse(event.data);
+                        if (data.type === 'PRICE_UPDATE') {
+                            setMarketPrice(data.price);
+                            setLogs(prev => [`Price Update: $${data.price}`, ...prev]);
+                        } else if (data.type === 'BALANCE_UPDATE') {
+                            setBalance(data.balance);
+                            setPortfolio(data.portfolio);
+                            setLogs(prev => [`Balance Updated`, ...prev]);
+                        }
+                    } catch (e) {
+                        console.error(e);
+                    }
+                };
+
+                return () => {
+                    ws.close();
+                };
+            }
         }
     }, [router]);
 
     const placeOrder = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!token) return;
+        if (!token || !userId) return;
 
         try {
             const order = {
                 id: Date.now(), // Client side ID for demo
-                userId: 1, // Mock user ID, normally from token
+                userId: userId,
                 symbol,
                 price: parseFloat(price),
                 quantity: parseFloat(quantity),
@@ -41,6 +109,9 @@ export default function Trade() {
             const res = await api.post("/order", order, token);
             setLogs(prev => [`Response: ${JSON.stringify(res)}`, ...prev]);
 
+            // Refresh balance after order
+            setTimeout(() => fetchBalance(token, userId), 1000);
+
         } catch (err) {
             setLogs(prev => [`Error: Failed to place order`, ...prev]);
         }
@@ -51,7 +122,13 @@ export default function Trade() {
     return (
         <div className="min-h-screen bg-neutral-950 text-white p-8">
             <header className="flex justify-between items-center mb-8 pb-4 border-b border-neutral-800">
-                <h1 className="text-2xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 text-transparent bg-clip-text">Nexus Trader</h1>
+                <div className="flex flex-col">
+                    <h1 className="text-2xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 text-transparent bg-clip-text">Nexus Trader</h1>
+                    <span className="text-sm text-neutral-400">
+                        Funds: ${balance.toFixed(2)} | AAPL: {portfolio["AAPL"] || 0} shares
+                        {marketPrice && <span className="text-green-400 ml-4 font-bold">Market Price: ${marketPrice}</span>}
+                    </span>
+                </div>
                 <button
                     onClick={() => { localStorage.removeItem("token"); router.push("/"); }}
                     className="text-sm text-neutral-400 hover:text-white"

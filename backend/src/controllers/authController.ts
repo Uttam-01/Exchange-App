@@ -18,7 +18,7 @@ export const AuthController = {
     login: async (req: Request, res: Response) => {
         try {
             const { username, password } = req.body;
-            const user = UserService.findUserByUsername(username);
+            const user = await UserService.findUser(username);
 
             if (!user || user.password !== password) {
                 res.status(401).json({ message: "Invalid credentials" });

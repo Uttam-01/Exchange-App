@@ -23,6 +23,9 @@ struct Order {
     OrderType type;
     uint64_t timestamp;
 
+    Order(uint64_t id, std::string symbol, Side side, double price, double quantity, uint64_t userId = 0)
+        : id(id), symbol(symbol), side(side), price(price), quantity(quantity), userId(userId), type(OrderType::LIMIT), timestamp(0) {}
+
     bool operator>(const Order& other) const {
         return price > other.price;
     }

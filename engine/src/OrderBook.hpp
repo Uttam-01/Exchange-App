@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Order.hpp"
+#include "Trade.hpp"
 #include <map>
 #include <vector>
 #include <iostream>
@@ -10,46 +11,36 @@ class OrderBook {
 public:
     OrderBook(std::string symbol) : symbol(symbol) {}
 
-    void addOrder(std::shared_ptr<Order> order) {
+    std::vector<Trade> addOrder(std::shared_ptr<Order> order) {
+        std::vector<Trade> trades;
+        
         if (order->side == Side::BUY) {
-            bids[order->price].push_back(order);
-        } else {
-            asks[order->price].push_back(order);
-        }
-        match();
-    }
-
-    void match() {
-        while (!bids.empty() && !asks.empty()) {
-            auto bestBidIt = bids.rbegin(); // Highest bid
-            auto bestAskIt = asks.begin(); // Lowest ask
-
-            if (bestBidIt->first >= bestAskIt->first) {
-                auto& bidList = bestBidIt->second;
+            // Match against Asks (Lowest first)
+            while (order->quantity > 0 && !asks.empty()) {
+                auto bestAskIt = asks.begin();
                 auto& askList = bestAskIt->second;
+                
+                if (askList.empty()) {
+                    asks.erase(bestAskIt);
+                    continue;
+                }
 
-                if (bidList.empty() || askList.empty()) {
-                    // Should not happen if map is maintained correctly
+                auto& askOrder = askList.front();
+                
+                // Check if price crosses
+                if (order->price < askOrder->price) {
                     break;
                 }
 
-                auto& bidOrder = bidList.front();
-                auto& askOrder = askList.front();
+                // Match
+                double matchPrice = askOrder->price; // Maker's price
+                double quantity = std::min(order->quantity, askOrder->quantity);
+                
+                trades.push_back({order->id, askOrder->id, matchPrice, quantity});
+                std::cout << "Trade Executed: " << quantity << " @ " << matchPrice << std::endl;
 
-                double price = askOrder->price; // Price logic can vary (usually execution price is maker's price)
-                double quantity = std::min(bidOrder->quantity, askOrder->quantity);
-
-                std::cout << "Trade Executed: " << quantity << " @ " << price << std::endl;
-
-                bidOrder->quantity -= quantity;
+                order->quantity -= quantity;
                 askOrder->quantity -= quantity;
-
-                if (bidOrder->quantity == 0) {
-                    bidList.erase(bidList.begin());
-                    if (bidList.empty()) {
-                        bids.erase(std::next(bestBidIt).base());
-                    }
-                }
 
                 if (askOrder->quantity == 0) {
                     askList.erase(askList.begin());
@@ -57,10 +48,58 @@ public:
                         asks.erase(bestAskIt);
                     }
                 }
-            } else {
-                break;
+            }
+
+            // If not fully filled, add remainder to Bids
+            if (order->quantity > 0) {
+                bids[order->price].push_back(order);
+            }
+
+        } else {
+            // Match against Bids (Highest first)
+            while (order->quantity > 0 && !bids.empty()) {
+                auto bestBidIt = bids.rbegin();
+                auto& bidList = bestBidIt->second;
+
+                if (bidList.empty()) {
+                    bids.erase(std::next(bestBidIt).base());
+                    continue;
+                }
+
+                auto& bidOrder = bidList.front();
+
+                if (order->price > bidOrder->price) {
+                    break;
+                }
+
+                double matchPrice = bidOrder->price; // Maker's price
+                double quantity = std::min(order->quantity, bidOrder->quantity);
+
+                trades.push_back({bidOrder->id, order->id, matchPrice, quantity});
+                std::cout << "Trade Executed: " << quantity << " @ " << matchPrice << std::endl;
+
+                order->quantity -= quantity;
+                bidOrder->quantity -= quantity;
+
+                if (bidOrder->quantity == 0) {
+                    bidList.erase(bidList.begin());
+                    if (bidList.empty()) {
+                        bids.erase(std::next(bestBidIt).base());
+                    }
+                }
+            }
+
+             if (order->quantity > 0) {
+                asks[order->price].push_back(order);
             }
         }
+        
+        return trades;
+    }
+
+    std::vector<Trade> match() {
+        // Deprecated, logic moved to addOrder
+        return {}; 
     }
 
 private:

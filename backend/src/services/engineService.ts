@@ -8,8 +8,11 @@ export const EngineService = {
         return new Promise((resolve, reject) => {
             const client = new net.Socket();
 
+            // Format: ORDER|id|symbol|side|qty|price
+            const message = `ORDER|${order.id}|${order.symbol}|${order.side}|${order.quantity}|${order.price}`;
+
             client.connect(ENGINE_PORT, ENGINE_HOST, () => {
-                client.write(JSON.stringify(order));
+                client.write(message);
             });
 
             client.on('data', (data) => {
@@ -18,6 +21,7 @@ export const EngineService = {
             });
 
             client.on('error', (err) => {
+                // If engine is offline, reject so controller knows
                 reject(err);
             });
         });

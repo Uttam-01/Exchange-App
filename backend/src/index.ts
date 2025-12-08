@@ -4,6 +4,10 @@ import bodyParser from "body-parser";
 import authRoutes from './routes/authRoutes.js';
 import orderRoutes from './routes/orderRoutes.js';
 
+import { WebSocketServer } from 'ws';
+import { WebSocketManager } from './managers/WebSocketManager.js';
+import http from 'http';
+
 const app = express();
 const PORT = 3001;
 
@@ -18,6 +22,11 @@ app.get("/", (req, res) => {
     res.send("Nexus Exchange Backend Running Professional Mode");
 });
 
-app.listen(PORT, () => {
+const server = http.createServer(app);
+const wss = new WebSocketServer({ server });
+
+WebSocketManager.getInstance().initialize(wss);
+
+server.listen(PORT, () => {
     console.log(`Server is running on http://localhost:${PORT}`);
 });
